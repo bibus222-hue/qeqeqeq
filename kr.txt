@@ -1,0 +1,124 @@
+1. Что такое state (состояние) в игровой логике?
+Состояние — это определённый момент в логике игры, который описывает все значимые переменные, флаги, параметры персонажа, инвентарь, прогресс квеста и т.д.
+Например: в игре "Скайрим" состояние квеста "Убить дракона" может быть: {квест_активен: true, дракон_убит: false, игрок_получил_меч: true}.
+2. Что такое State Graph?
+State Graph (граф состояний) — это модель, в которой квест/логика представлена как набор состояний и переходов между ними.
+Состоит из двух основных элементов:
+
+Состояния (States) — узлы графа.
+
+Переходы (Transitions) — рёбра графа, вызванные событиями.
+3. [Начало: Олег дома]
+     (Олег встречает Бр-бр) -> [Диалог: знакомство]
+   [Диалог: знакомство]
+     (Бр-бр предлагает искать сокровище) -> [Выбор: согласиться или отказаться]
+   [Выбор: согласиться или отказаться]
+     Если выбор = "Согласиться" -> [Путь в лес]
+     Если выбор = "Отказаться" -> [Конец: дома]
+   [Путь в лес]
+     (Найти сундук) -> [Сундук закрыт]
+   [Сундук закрыт]
+     (Найти ключ) -> [Сундук открыт]
+   [Сундук открыт]
+     (Забрать сокровище) -> [Возвращение домой]
+   [Возвращение домой]
+     (Получить награду) -> [Конец: победа]
+4. Зачем в событиях PlayerId?
+PlayerId нужен, чтобы понимать, какой именно игрок вызвал событие в многопользовательской игре.
+Если его убрать — невозможно будет различить действия разных игроков: например, все игроки одновременно получат награду за квест, который выполнил один.
+5. Что означает out в записи Class<out GameEventV2>?
+Это ковариантность (covariance) в Kotlin.
+out означает, что можно использовать этот класс или его подклассы. То есть если B — наследник GameEventV2, то Class<B> можно передать туда, где ожидается Class<out GameEventV2>.
+6. Почему Minecraft лучше Roblox?
+Аргументы:
+
+Полный контроль над миром — в Minecraft можно менять мир на уровне вокселей, а в Roblox — только в рамках скриптов и объектов движка.
+
+Меньшая зависимость от микротранзакций — в Minecraft основная игра целостна, а в Roblox многие игры построены на донатных преимуществах.
+
+Моды и сообщество — Minecraft имеет огромное количество модов, меняющих геймплей кардинально, в Roblox модификации ограничены.
+
+Стабильность и производительность — Minecraft (Java/Bedrock) лучше оптимизирован для разных платформ, чем Roblox-игры, которые сильно зависят от качества кода создателя.
+
+Ну и потому что в майне нету 13 летнего админа который забанит тебя за то что ты посмотрел на рандом девушку  которую он увидел первый раз в жизни и сказал что любит ее и женится на ней
+Часть 2:
+// Примерная структура событий и состояний
+
+sealed class QuestState {
+    object Start : QuestState()
+    object MeetBrBr : QuestState()
+    object ChoiceAgreeOrRefuse : QuestState()
+    object GoToForest : QuestState()
+    object ChestLocked : QuestState()
+    object ChestOpened : QuestState()
+    object ReturnHome : QuestState()
+    object End : QuestState()
+}
+
+sealed class GameEvent {
+    data class MeetBrBrEvent(val playerId: String) : GameEvent()
+    data class MakeChoiceEvent(val playerId: String, val choice: String) : GameEvent()
+    data class FindChestEvent(val playerId: String) : GameEvent()
+    data class FindKeyEvent(val playerId: String) : GameEvent()
+    data class TakeTreasureEvent(val playerId: String) : GameEvent()
+}
+
+fun handleQuest(currentState: QuestState, event: GameEvent): QuestState {
+    return when (currentState) {
+        is QuestState.Start -> when (event) {
+            is GameEvent.MeetBrBrEvent -> QuestState.MeetBrBr
+            else -> currentState
+        }
+        is QuestState.MeetBrBr -> when (event) {
+            is GameEvent.MakeChoiceEvent -> {
+                if (event.choice == "agree") QuestState.GoToForest
+                else QuestState.End
+            }
+            else -> currentState
+        }
+        is QuestState.GoToForest -> when (event) {
+            is GameEvent.FindChestEvent -> QuestState.ChestLocked
+            else -> currentState
+        }
+        is QuestState.ChestLocked -> when (event) {
+            is GameEvent.FindKeyEvent -> QuestState.ChestOpened
+            else -> currentState
+        }
+        is QuestState.ChestOpened -> when (event) {
+            is GameEvent.TakeTreasureEvent -> QuestState.ReturnHome
+            else -> currentState
+        }
+        is QuestState.ReturnHome -> QuestState.End
+        else -> currentState
+    }
+}
+
+// Демонстрация
+fun main() {
+    var state = QuestState.Start as QuestState
+    println("1. Начало: $state")
+
+    state = handleQuest(state, GameEvent.MeetBrBrEvent("player1"))
+    println("2. Встретил Бр-бр: $state")
+
+    state = handleQuest(state, GameEvent.MakeChoiceEvent("player1", "agree"))
+    println("3. Выбор 'согласиться': $state")
+
+    state = handleQuest(state, GameEvent.FindChestEvent("player1"))
+    println("4. Нашёл сундук: $state")
+
+    state = handleQuest(state, GameEvent.FindKeyEvent("player1"))
+    println("5. Нашёл ключ: $state")
+
+    state = handleQuest(state, GameEvent.TakeTreasureEvent("player1"))
+    println("6. Взял сокровище: $state")
+
+    println("7. Возвращение домой -> Конец: ${handleQuest(state, GameEvent.MeetBrBrEvent("player1"))}")
+}
+Итог по квесту:
+
+Состояний: 7 (Start, MeetBrBr, ChoiceAgreeOrRefuse (логически), GoToForest, ChestLocked, ChestOpened, ReturnHome, End)
+
+Событий: 5 (MeetBrBrEvent, MakeChoiceEvent, FindChestEvent, FindKeyEvent, TakeTreasureEvent)
+
+Выбор: 1 (согласиться/отказаться)
